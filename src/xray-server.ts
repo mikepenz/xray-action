@@ -30,7 +30,7 @@ export class XrayServer implements Xray {
   }
 
   private protocol(): 'https:' | 'http:' {
-    if (this.xrayBaseUrl.protocol === 'http') {
+    if (this.xrayBaseUrl.protocol === 'http:') {
       return 'http:'
     } else {
       return 'https:'
@@ -59,10 +59,13 @@ export class XrayServer implements Xray {
     let authString = ''
     if (this.xrayOptions.token) {
       authString = `Bearer ${this.xrayOptions.token}`
+      core.setSecret(authString)
     } else {
       authString = `Basic ${Buffer.from(
         `${this.xrayOptions.username}:${this.xrayOptions.password}`
       ).toString('base64')}`
+      core.setSecret(authString)
+      core.setSecret(authString.substring('Basic '.length))
     }
 
     if (
