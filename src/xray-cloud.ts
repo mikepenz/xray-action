@@ -31,7 +31,7 @@ export class XrayCloud implements Xray {
   }
 
   private protocol(): 'https:' | 'http:' {
-    if (this.xrayBaseUrl.protocol === 'http') {
+    if (this.xrayBaseUrl.protocol === 'http:') {
       return 'http:'
     } else {
       return 'https:'
@@ -58,6 +58,7 @@ export class XrayCloud implements Xray {
     )
     this.token = authenticateResponse.body
     core.setSecret(this.token)
+    core.setSecret(`Bearer ${this.token}`)
   }
 
   updateTestExecKey(testExecKey: string): void {

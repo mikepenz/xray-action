@@ -40867,7 +40867,7 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, isTop) {
     return acc;
 }
 //# sourceMappingURL=index.js.map
-;// CONCATENATED MODULE: ./node_modules/minimatch/dist/esm/assert-valid-pattern.js
+;// CONCATENATED MODULE: ./node_modules/@actions/glob/node_modules/minimatch/dist/esm/assert-valid-pattern.js
 const MAX_PATTERN_LENGTH = 1024 * 64;
 const assertValidPattern = (pattern) => {
     if (typeof pattern !== 'string') {
@@ -40878,7 +40878,7 @@ const assertValidPattern = (pattern) => {
     }
 };
 //# sourceMappingURL=assert-valid-pattern.js.map
-;// CONCATENATED MODULE: ./node_modules/minimatch/dist/esm/brace-expressions.js
+;// CONCATENATED MODULE: ./node_modules/@actions/glob/node_modules/minimatch/dist/esm/brace-expressions.js
 // translate the various posix character classes into unicode properties
 // this works across all unicode locales
 // { <posix class>: [<translation>, /u flag required, negated]
@@ -41025,7 +41025,7 @@ const parseClass = (glob, position) => {
     return [comb, uflag, endPos - pos, true];
 };
 //# sourceMappingURL=brace-expressions.js.map
-;// CONCATENATED MODULE: ./node_modules/minimatch/dist/esm/unescape.js
+;// CONCATENATED MODULE: ./node_modules/@actions/glob/node_modules/minimatch/dist/esm/unescape.js
 /**
  * Un-escape a string that has been escaped with {@link escape}.
  *
@@ -41060,7 +41060,7 @@ const unescape_unescape = (s, { windowsPathsNoEscape = false, magicalBraces = tr
             .replace(/\\([^/{}])/g, '$1');
 };
 //# sourceMappingURL=unescape.js.map
-;// CONCATENATED MODULE: ./node_modules/minimatch/dist/esm/ast.js
+;// CONCATENATED MODULE: ./node_modules/@actions/glob/node_modules/minimatch/dist/esm/ast.js
 // parse a single path portion
 var _a;
 
@@ -41902,7 +41902,7 @@ class AST {
 }
 _a = AST;
 //# sourceMappingURL=ast.js.map
-;// CONCATENATED MODULE: ./node_modules/minimatch/dist/esm/escape.js
+;// CONCATENATED MODULE: ./node_modules/@actions/glob/node_modules/minimatch/dist/esm/escape.js
 /**
  * Escape all magic characters in a glob pattern.
  *
@@ -41929,7 +41929,7 @@ const escape_escape = (s, { windowsPathsNoEscape = false, magicalBraces = false,
         : s.replace(/[?*()[\]\\]/g, '\\$&');
 };
 //# sourceMappingURL=escape.js.map
-;// CONCATENATED MODULE: ./node_modules/minimatch/dist/esm/index.js
+;// CONCATENATED MODULE: ./node_modules/@actions/glob/node_modules/minimatch/dist/esm/index.js
 
 
 
@@ -43745,17 +43745,48 @@ function retrieveRepositoryPath(providedPath) {
     return repositoryPath;
 }
 /**
+ * Returns the workspace root used to confine file reads.
+ * Falls back to the current working directory when GITHUB_WORKSPACE is not set (e.g. local runs/tests).
+ */
+function workspaceRoot() {
+    return external_fs_.realpathSync(external_path_.resolve(process.env['GITHUB_WORKSPACE'] || '.'));
+}
+/**
+ * Returns true if `target` is the same as, or located within, `root`.
+ */
+function isWithin(root, target) {
+    const rel = external_path_.relative(root, target);
+    return rel === '' || (!rel.startsWith('..') && !external_path_.isAbsolute(rel));
+}
+/**
+ * Ensures the given (existing) file resolves, after following symlinks, to a location inside GITHUB_WORKSPACE.
+ * Returns the resolved real path, or throws if the file is outside of the workspace.
+ */
+function assertInWorkspace(file) {
+    const root = workspaceRoot();
+    const real = external_fs_.realpathSync(external_path_.resolve(root, file));
+    if (!isWithin(root, real)) {
+        throw new Error(`Refusing to read '${file}': the file is located outside of GITHUB_WORKSPACE`);
+    }
+    return real;
+}
+/**
  * Retrieves the json configuration specified
  */
 function resolveJson(githubWorkspacePath, file) {
     if (file) {
+        let real;
         try {
-            if (external_fs_.existsSync(external_path_.resolve(file))) {
-                return JSON.parse(external_fs_.readFileSync(external_path_.resolve(file), 'utf8'));
-            }
-            else {
-                return JSON.parse(external_fs_.readFileSync(external_path_.resolve(githubWorkspacePath, file), 'utf8'));
-            }
+            real = external_fs_.realpathSync(external_path_.resolve(githubWorkspacePath, file));
+        }
+        catch (error /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
+            core_error(`🔥 The provided json file (${file}) could not be parsed: ${error.message}`);
+            return undefined;
+        }
+        // throws (not caught) if the file escapes the workspace
+        assertInWorkspace(real);
+        try {
+            return JSON.parse(external_fs_.readFileSync(real, 'utf8'));
         }
         catch (error /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
             core_error(`🔥 The provided json file (${file}) could not be parsed: ${error.message}`);
@@ -43765,6 +43796,36 @@ function resolveJson(githubWorkspacePath, file) {
     else {
         return undefined;
     }
+}
+/**
+ * Describes an error without leaking request headers or bodies (as got errors contain them).
+ * Only the message, code and response status code are included.
+ */
+function describeError(error) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const e = error;
+    if (!e || typeof e !== 'object') {
+        return String(e);
+    }
+    const parts = [String(e.message ?? 'unknown error')];
+    if (e.code)
+        parts.push(`code: ${e.code}`);
+    const status = e.response?.statusCode;
+    if (status !== undefined)
+        parts.push(`status: ${status}`);
+    return parts.join(', ');
+}
+/**
+ * Ensures the Xray base URL uses https, unless insecure http was explicitly allowed.
+ */
+function assertSecureUrl(url, allowInsecureHttp) {
+    if (url.protocol === 'https:')
+        return;
+    if (url.protocol === 'http:' && allowInsecureHttp) {
+        warning('⚠️ Using insecure http for xrayBaseUrl; credentials are sent unencrypted');
+        return;
+    }
+    throw new Error(`xrayBaseUrl must use https (got '${url.protocol}'). Set 'allowInsecureHttp: true' to explicitly allow http.`);
 }
 /**
  * Do a request with options provided.
@@ -43864,14 +43925,16 @@ async function retrieveTestFiles(testMerge, testFormat, testPaths) {
     const globber = await create(testPaths, {
         followSymbolicLinks: false
     });
-    const files = await globber.glob();
+    const globbed = await globber.glob();
+    // confine the matched files to the workspace (resolving symlinks)
+    const files = globbed.map(f => assertInWorkspace(f));
     // merge together the test result files if requested, and more than 1 file is found
     if (files.length > 1 && testMerge) {
         // supported for junit
         if (testFormat === 'junit') {
             try {
                 const tmp = tmpFile('xml');
-                await (0,junit_report_merger.mergeFiles)(tmp, [testPaths]);
+                await (0,junit_report_merger.mergeFiles)(tmp, files);
                 info(`ℹ️ Merged ${files.length} junit test reports into a single file: ${tmp}`);
                 return [tmp];
             }
@@ -56841,7 +56904,7 @@ class XrayCloud {
         this.searchParams = createSearchParams(this.xrayImportOptions);
     }
     protocol() {
-        if (this.xrayBaseUrl.protocol === 'http') {
+        if (this.xrayBaseUrl.protocol === 'http:') {
             return 'http:';
         }
         else {
@@ -56865,6 +56928,7 @@ class XrayCloud {
         });
         this.token = authenticateResponse.body;
         core_setSecret(this.token);
+        core_setSecret(`Bearer ${this.token}`);
     }
     updateTestExecKey(testExecKey) {
         this.xrayImportOptions.testExecKey = testExecKey;
@@ -56994,7 +57058,7 @@ class XrayServer {
         this.searchParams = createSearchParams(this.xrayImportOptions);
     }
     protocol() {
-        if (this.xrayBaseUrl.protocol === 'http') {
+        if (this.xrayBaseUrl.protocol === 'http:') {
             return 'http:';
         }
         else {
@@ -57021,9 +57085,12 @@ class XrayServer {
         let authString = '';
         if (this.xrayOptions.token) {
             authString = `Bearer ${this.xrayOptions.token}`;
+            core_setSecret(authString);
         }
         else {
             authString = `Basic ${Buffer.from(`${this.xrayOptions.username}:${this.xrayOptions.password}`).toString('base64')}`;
+            core_setSecret(authString);
+            core_setSecret(authString.substring('Basic '.length));
         }
         if (this.xrayImportOptions.testExecutionJson &&
             this.xrayImportOptions.testExecKey === '') {
@@ -57196,7 +57263,7 @@ class Processor {
                 info('ℹ️ Completed login and retrieved token');
             }
             catch (error) {
-                setFailed(`🔥 Failed to authenticate with Xray: ${error}`);
+                setFailed(`🔥 Failed to authenticate with Xray: ${describeError(error)}`);
                 return false;
             }
         }
@@ -57238,7 +57305,7 @@ class Processor {
                     return result;
                 }
                 catch (error /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
-                    core_error(`🔥 Failed to import: ${file} (${JSON.stringify(error)})`);
+                    core_error(`🔥 Failed to import: ${file} (${describeError(error)})`);
                     if (error.response && error.response.body) {
                         errorMessage = error.response.body.error;
                         errorStatusCode = error.response.statusCode;
@@ -57304,9 +57371,8 @@ class Processor {
 
 async function run() {
     try {
-        // read in path specification, resolve github workspace, and repo path
-        const inputPath = getInput('path');
-        const repositoryPath = retrieveRepositoryPath(inputPath);
+        // resolve github workspace, and repo path
+        const repositoryPath = retrieveRepositoryPath('');
         // read in test exec config file if possible
         const testExecutionJsonInput = getInput('testExecutionJson');
         const testExecutionJson = resolveJson(repositoryPath, testExecutionJsonInput);
@@ -57320,9 +57386,11 @@ async function run() {
         if (xrayBaseUrl !== '') {
             try {
                 baseUrl = addTrailingSlash(xrayBaseUrl);
+                assertSecureUrl(baseUrl, getInput('allowInsecureHttp') === 'true');
             }
             catch (error /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
                 setFailed(error.message);
+                return;
             }
         }
         const xrayToken = getInput('xrayToken');

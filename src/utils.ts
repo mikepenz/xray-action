@@ -36,6 +36,37 @@ export function retrieveRepositoryPath(providedPath: string): string {
 }
 
 /**
+ * Returns the workspace root used to confine file reads.
+ * Falls back to the current working directory when GITHUB_WORKSPACE is not set (e.g. local runs/tests).
+ */
+function workspaceRoot(): string {
+  return fs.realpathSync(path.resolve(process.env['GITHUB_WORKSPACE'] || '.'))
+}
+
+/**
+ * Returns true if `target` is the same as, or located within, `root`.
+ */
+function isWithin(root: string, target: string): boolean {
+  const rel = path.relative(root, target)
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+/**
+ * Ensures the given (existing) file resolves, after following symlinks, to a location inside GITHUB_WORKSPACE.
+ * Returns the resolved real path, or throws if the file is outside of the workspace.
+ */
+export function assertInWorkspace(file: string): string {
+  const root = workspaceRoot()
+  const real = fs.realpathSync(path.resolve(root, file))
+  if (!isWithin(root, real)) {
+    throw new Error(
+      `Refusing to read '${file}': the file is located outside of GITHUB_WORKSPACE`
+    )
+  }
+  return real
+}
+
+/**
  * Retrieves the json configuration specified
  */
 export function resolveJson(
@@ -43,14 +74,19 @@ export function resolveJson(
   file: string
 ): Object | undefined {
   if (file) {
+    let real: string
     try {
-      if (fs.existsSync(path.resolve(file))) {
-        return JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
-      } else {
-        return JSON.parse(
-          fs.readFileSync(path.resolve(githubWorkspacePath, file), 'utf8')
-        )
-      }
+      real = fs.realpathSync(path.resolve(githubWorkspacePath, file))
+    } catch (error: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
+      core.error(
+        `🔥 The provided json file (${file}) could not be parsed: ${error.message}`
+      )
+      return undefined
+    }
+    // throws (not caught) if the file escapes the workspace
+    assertInWorkspace(real)
+    try {
+      return JSON.parse(fs.readFileSync(real, 'utf8'))
     } catch (error: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
       core.error(
         `🔥 The provided json file (${file}) could not be parsed: ${error.message}`
@@ -60,6 +96,39 @@ export function resolveJson(
   } else {
     return undefined
   }
+}
+
+/**
+ * Describes an error without leaking request headers or bodies (as got errors contain them).
+ * Only the message, code and response status code are included.
+ */
+export function describeError(error: unknown): string {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const e = error as any
+  if (!e || typeof e !== 'object') {
+    return String(e)
+  }
+  const parts: string[] = [String(e.message ?? 'unknown error')]
+  if (e.code) parts.push(`code: ${e.code}`)
+  const status = e.response?.statusCode
+  if (status !== undefined) parts.push(`status: ${status}`)
+  return parts.join(', ')
+}
+
+/**
+ * Ensures the Xray base URL uses https, unless insecure http was explicitly allowed.
+ */
+export function assertSecureUrl(url: URL, allowInsecureHttp: boolean): void {
+  if (url.protocol === 'https:') return
+  if (url.protocol === 'http:' && allowInsecureHttp) {
+    core.warning(
+      '⚠️ Using insecure http for xrayBaseUrl; credentials are sent unencrypted'
+    )
+    return
+  }
+  throw new Error(
+    `xrayBaseUrl must use https (got '${url.protocol}'). Set 'allowInsecureHttp: true' to explicitly allow http.`
+  )
 }
 
 /**
@@ -185,7 +254,10 @@ export async function retrieveTestFiles(
   const globber = await glob.create(testPaths, {
     followSymbolicLinks: false
   })
-  const files = await globber.glob()
+  const globbed = await globber.glob()
+
+  // confine the matched files to the workspace (resolving symlinks)
+  const files = globbed.map(f => assertInWorkspace(f))
 
   // merge together the test result files if requested, and more than 1 file is found
   if (files.length > 1 && testMerge) {
@@ -193,7 +265,7 @@ export async function retrieveTestFiles(
     if (testFormat === 'junit') {
       try {
         const tmp = tmpFile('xml')
-        await mergeFiles(tmp, [testPaths])
+        await mergeFiles(tmp, files)
         core.info(
           `ℹ️ Merged ${files.length} junit test reports into a single file: ${tmp}`
         )

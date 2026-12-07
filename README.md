@@ -132,6 +132,7 @@ If you're using Xray Server/DC, you'll need to set `xrayCloud` as "false", use J
 |---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|
 | `xrayCloud`               | Defines which variant of Xray to target [cloud vs Server/DC] (default="true")                                                                                  |              |
 | `xrayBaseUrl`             | Defines the base URL for Xray Server/DC, could be used to change XRay Data region for XRay Cloud (required if xrayCloud="false")                               | x*           |
+| `allowInsecureHttp`       | Allow a non-https `xrayBaseUrl` (credentials are sent unencrypted). By default only https is accepted. Default: `false`                                       |              |
 | `username`                | Xray API client id (cloud) or Jira username (Server/DC). (Required for xrayCloud)                                                                              | x*           |
 | `password`                | Xray API client secret (cloud) or Jira password (Server/DC). (Required for xrayCloud)                                                                          | x*           |
 | `xrayToken`               | Xray Personal Access Token. If provided username/password are ignored. (Xray Server/DC only)                                                                   |              |

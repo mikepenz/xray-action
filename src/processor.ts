@@ -1,7 +1,7 @@
 import * as core from '@actions/core'
 import * as fs from 'fs'
 import {lookup} from 'mime-types'
-import {retrieveTestFiles} from './utils.js'
+import {describeError, retrieveTestFiles} from './utils.js'
 import {Xray} from './xray.js'
 import {XrayCloud} from './xray-cloud.js'
 import {XrayServer} from './xray-server.js'
@@ -71,7 +71,9 @@ export class Processor {
         await xray.auth()
         core.info('ℹ️ Completed login and retrieved token')
       } catch (error) {
-        core.setFailed(`🔥 Failed to authenticate with Xray: ${error}`)
+        core.setFailed(
+          `🔥 Failed to authenticate with Xray: ${describeError(error)}`
+        )
         return false
       }
     } else {
@@ -127,7 +129,7 @@ export class Processor {
           completed++
           return result
         } catch (error: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
-          core.error(`🔥 Failed to import: ${file} (${JSON.stringify(error)})`)
+          core.error(`🔥 Failed to import: ${file} (${describeError(error)})`)
 
           if (error.response && error.response.body) {
             errorMessage = error.response.body.error

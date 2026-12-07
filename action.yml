@@ -12,12 +12,16 @@ inputs:
   xrayBaseUrl:
     required: false
     description: 'Defines the base URL for Xray Server/DC, could be used to change XRay Data region for XRay Cloud (required if xrayCloud="false")'
+  allowInsecureHttp:
+    required: false
+    default: "false"
+    description: 'Allow a non-https `xrayBaseUrl` (credentials are then sent unencrypted). By default only https is accepted.'
   username:
     required: false
-    description: 'Xray API client id (cloud) or Jira username (Server/DC). (Required for xrayCoud)'
+    description: 'Xray API client id (cloud) or Jira username (Server/DC). (Required for xrayCloud)'
   password:
     required: false
-    description: 'Xray API client secret (cloud) or Jira password (Server/DC). (Required for xrayCoud)'
+    description: 'Xray API client secret (cloud) or Jira password (Server/DC). (Required for xrayCloud)'
   xrayToken:
     required: false
     description: 'Xray Personal Access Token. If provided username/password are ignored. (Xray Server/DC only)'

@@ -1,12 +1,16 @@
 import * as core from '@actions/core'
 import {Processor} from './processor.js'
-import {addTrailingSlash, resolveJson, retrieveRepositoryPath} from './utils.js'
+import {
+  addTrailingSlash,
+  assertSecureUrl,
+  resolveJson,
+  retrieveRepositoryPath
+} from './utils.js'
 
 async function run(): Promise<void> {
   try {
-    // read in path specification, resolve github workspace, and repo path
-    const inputPath = core.getInput('path')
-    const repositoryPath = retrieveRepositoryPath(inputPath)
+    // resolve github workspace, and repo path
+    const repositoryPath = retrieveRepositoryPath('')
 
     // read in test exec config file if possible
     const testExecutionJsonInput: string = core.getInput('testExecutionJson')
@@ -26,8 +30,10 @@ async function run(): Promise<void> {
     if (xrayBaseUrl !== '') {
       try {
         baseUrl = addTrailingSlash(xrayBaseUrl)
+        assertSecureUrl(baseUrl, core.getInput('allowInsecureHttp') === 'true')
       } catch (error: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
         core.setFailed(error.message)
+        return
       }
     }
 
