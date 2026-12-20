@@ -1814,6 +1814,17 @@ var hasOwn = __nccwpck_require__(4076);
 var populate = __nccwpck_require__(1835);
 
 /**
+ * Escape CR and LF, so a value can not break out of its header line to inject
+ * headers or smuggle additional parts.
+ *
+ * @param {string} str - the value to escape
+ * @returns {string} the escaped value
+ */
+function escapeLineBreaks(str) {
+  return String(str).replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
+
+/**
  * Escape CR, LF, and `"` in a multipart `name`/`filename` parameter, so a field
  * name or filename can not break out of its header line to inject headers or
  * smuggle additional parts. Matches the WHATWG HTML multipart/form-data encoding.
@@ -1822,7 +1833,7 @@ var populate = __nccwpck_require__(1835);
  * @returns {string} the escaped value
  */
 function escapeHeaderParam(str) {
-  return String(str).replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/"/g, '%22');
+  return escapeLineBreaks(str).replace(/"/g, '%22');
 }
 
 /**
@@ -2017,7 +2028,8 @@ FormData.prototype._multiPartHeader = function (field, value, options) {
 
       // add non-empty headers.
       if (header.length) {
-        contents += prop + ': ' + header.join('; ') + FormData.LINE_BREAK;
+        // escape the joined line, so CR/LF from any source (`contentType`, an http response, `header` objects) can't inject headers or smuggle parts
+        contents += escapeLineBreaks(prop + ': ' + header.join('; ')) + FormData.LINE_BREAK;
       }
     }
   }
